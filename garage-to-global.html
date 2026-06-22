@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>FROM GARAGE TO GLOBAL — An Interactive Documentary</title>
+<meta name="description" content="The journey of a startup growing from a small idea into a billion-dollar company, told through scroll-driven 3D storytelling." />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+<style>
+  :root{
+    --void:#07080a;
+    --fg:#f1f2f4;
+    --fg-dim:#8c9099;
+    --fg-faint:#4d5158;
+    --line:rgba(255,255,255,0.08);
+    --display:'Sora', sans-serif;
+    --body-font:'Inter', sans-serif;
+    --mono:'IBM Plex Mono', monospace;
+  }
+
+  *{box-sizing:border-box;}
+  html{ background:var(--void); }
+  body{
+    margin:0;
+    background:var(--void);
+    color:var(--fg);
+    font-family:var(--body-font);
+    overflow-x:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+  ::selection{ background:rgba(255,255,255,0.18); color:#fff; }
+  @media (prefers-reduced-motion: reduce){ html{ scroll-behavior:auto; } }
+
+  /* ---------- Atmosphere layers ---------- */
+  #bg-canvas{ position:fixed; inset:0; width:100%; height:100%; z-index:0; display:block; }
+  .vignette{
+    position:fixed; inset:0; z-index:1; pointer-events:none;
+    background:radial-gradient(ellipse at 50% 42%, rgba(7,8,10,0) 0%, rgba(7,8,10,0.5) 70%, rgba(7,8,10,0.94) 100%);
+  }
+  .grain{
+    position:fixed; inset:0; z-index:2; pointer-events:none; opacity:0.045; mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+    background-size:160px 160px;
+  }
+
+  /* ---------- Progress + chapter rail ---------- */
+  #progress-rail{ position:fixed; top:0; left:0; width:100%; height:2px; z-index:50; background:rgba(255,255,255,0.07); }
+  #progress-fill{
+    height:100%; width:0%;
+    background:linear-gradient(90deg, var(--rail-a,#ff6b35), var(--rail-b,#f1f5f9));
+    box-shadow:0 0 12px var(--rail-a,#ff6b35);
+  }
+
+  #chapter-rail{
+    position:fixed; right:clamp(14px,3vw,38px); top:50%; transform:translateY(-50%);
+    z-index:50; display:flex; flex-direction:column; align-items:flex-end; gap:0;
+  }
+  .c-item{ display:flex; align-items:center; gap:10px; background:none; border:none; cursor:pointer; padding:8px 0; color:var(--fg-dim); }
+  .c-item:focus-visible{ outline:1px solid var(--fg); outline-offset:4px; }
+  .c-label{
+    font-family:var(--mono); font-size:10px; letter-spacing:.07em; text-transform:uppercase;
+    opacity:0; transform:translateX(6px); transition:opacity .35s ease, transform .35s ease, color .35s ease; white-space:nowrap;
+  }
+  .c-dot{ width:6px; height:6px; border-radius:50%; background:var(--fg-faint); flex:none; transition:background-color .35s ease, box-shadow .35s ease, transform .35s ease; }
+  .c-item:hover .c-label, .c-item:focus-visible .c-label{ opacity:.6; transform:translateX(0); }
+  .c-item.active .c-label{ opacity:1; color:var(--fg); transform:translateX(0); }
+  .c-item.active .c-dot{ background:var(--dot-color,#ff6b35); box-shadow:0 0 10px 1px var(--dot-color,#ff6b35); transform:scale(1.7); }
+  @media (max-width:760px){ .c-label{ display:none; } #chapter-rail{ right:14px; } }
+
+  /* ---------- Layout shell ---------- */
+  main{ position:relative; z-index:5; }
+  .hero, .outro{ min-height:100svh; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:8vh 6vw; position:relative; }
+  .chapter{ position:relative; min-height:165vh; }
+  .chapter-inner{ position:sticky; top:0; min-height:100svh; display:flex; align-items:center; padding:0 7vw; width:100%; }
+  .chapter:nth-of-type(even) .chapter-inner{ justify-content:flex-end; }
+  .chapter:nth-of-type(odd) .chapter-inner{ justify-content:flex-start; }
+
+  .panel{
+    position:relative; z-index:2; max-width:600px; width:100%;
+    padding:30px 34px 30px 28px;
+    border-left:3px solid var(--accent,#ff6b35);
+    background:linear-gradient(120deg, rgba(8,9,12,0.74), rgba(8,9,12,0.3));
+    backdrop-filter:blur(18px) saturate(120%);
+    -webkit-backdrop-filter:blur(18px) saturate(120%);
+  }
+
+  .slate{ display:flex; align-items:center; gap:10px; margin-bottom:16px; font-family:var(--mono); }
+  .slate .chnum{ font-size:11px; letter-spacing:.1em; color:var(--accent,#ff6b35); border:1px solid var(--accent,#ff6b35); padding:3px 8px; border-radius:2px; }
+  .slate .chlabel{ font-size:11px; letter-spacing:.18em; text-transform:uppercase; color:var(--fg-dim); }
+
+  .title{ font-family:var(--display); font-weight:700; font-size:clamp(1.9rem,4.8vw,3.2rem); line-height:1.04; letter-spacing:-0.015em; margin:0 0 16px; overflow:hidden; }
+  .title .ch{ display:inline-block; will-change:transform; }
+  .body-copy{ font-size:clamp(15px,1.5vw,16.5px); line-height:1.65; color:var(--fg-dim); max-width:50ch; margin:0 0 26px; }
+
+  .caption{ font-family:var(--mono); font-size:10.5px; color:var(--fg-faint); margin-top:14px; font-style:italic; letter-spacing:.02em; }
+
+  /* ---------- Hero ---------- */
+  .hero-eyebrow{ font-family:var(--mono); font-size:12px; letter-spacing:.3em; text-transform:uppercase; color:var(--fg-dim); margin-bottom:24px; }
+  .hero h1{ font-family:var(--display); font-weight:800; letter-spacing:-0.025em; line-height:0.98; font-size:clamp(2.4rem,8.6vw,6.4rem); margin:0 0 20px; overflow:hidden; }
+  .hero h1 .ch{ display:inline-block; }
+  .hero p{ color:var(--fg-dim); font-size:clamp(15px,2vw,18px); max-width:46ch; line-height:1.6; margin:0 auto; }
+  .scroll-cue{ position:absolute; bottom:6vh; left:50%; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; gap:10px; font-family:var(--mono); font-size:10px; letter-spacing:.22em; color:var(--fg-faint); text-transform:uppercase; }
+  .scroll-cue .line{ width:1px; height:34px; background:linear-gradient(180deg, var(--fg-faint), transparent); animation:scrollPulse 1.8s ease-in-out infinite; }
+  @keyframes scrollPulse{ 0%,100%{ opacity:.25; } 50%{ opacity:1; } }
+  @media (prefers-reduced-motion: reduce){ .scroll-cue .line{ animation:none; opacity:.5; } }
+
+  /* ---------- Data visuals ---------- */
+  .viz{ margin-top:6px; }
+  .viz-label{ font-family:var(--mono); font-size:10.5px; letter-spacing:.12em; text-transform:uppercase; color:var(--fg-faint); margin-bottom:10px; }
+
+  .build-track{ width:100%; max-width:340px; height:6px; background:rgba(255,255,255,0.08); border-radius:3px; overflow:hidden; }
+  .build-fill{ height:100%; width:0%; background:var(--accent,#22d3ee); border-radius:3px; }
+  .build-row{ display:flex; align-items:baseline; justify-content:space-between; max-width:340px; margin-top:8px; }
+  .build-pct{ font-family:var(--mono); font-size:13px; color:var(--fg); }
+
+  .big-counter{ font-family:var(--display); font-weight:700; font-size:clamp(2.4rem,5vw,3.4rem); color:var(--accent,#fb7185); line-height:1; }
+  .big-counter-sub{ font-family:var(--mono); font-size:11px; letter-spacing:.1em; color:var(--fg-faint); text-transform:uppercase; margin-top:8px; }
+
+  svg.chart{ width:100%; max-width:420px; height:auto; overflow:visible; display:block; }
+  .chart-line{ fill:none; stroke:var(--accent,#3b82f6); stroke-width:2.4; stroke-linecap:round; }
+  .chart-dot{ fill:var(--accent,#3b82f6); transform-box:fill-box; transform-origin:center; }
+  .chart-axis-text{ font-family:var(--mono); font-size:9px; fill:var(--fg-faint); letter-spacing:.03em; }
+  .chart-val-text{ font-family:var(--mono); font-size:10px; fill:var(--fg); }
+  .bar{ transform-box:fill-box; transform-origin:bottom; }
+
+  .stat-row{ display:flex; gap:34px; flex-wrap:wrap; }
+  .stat{ min-width:90px; }
+  .stat-num{ font-family:var(--display); font-weight:700; font-size:clamp(1.6rem,3.4vw,2.2rem); color:var(--accent,#34d399); line-height:1; }
+  .stat-label{ font-family:var(--mono); font-size:10px; letter-spacing:.08em; text-transform:uppercase; color:var(--fg-faint); margin-top:6px; }
+
+  .glow-end{ filter:drop-shadow(0 0 6px var(--accent,#f1f5f9)); }
+
+  /* ---------- Outro ---------- */
+  .outro h2{ font-family:var(--display); font-weight:700; font-size:clamp(2rem,5.6vw,3.6rem); letter-spacing:-0.02em; margin:0 0 18px; }
+  .outro p{ color:var(--fg-dim); max-width:48ch; margin:0 auto 30px; line-height:1.6; }
+  .restart{ font-family:var(--mono); font-size:11px; letter-spacing:.14em; text-transform:uppercase; color:var(--fg); background:transparent; border:1px solid var(--line); padding:13px 26px; border-radius:2px; cursor:pointer; transition:border-color .25s ease, background .25s ease; }
+  .restart:hover, .restart:focus-visible{ border-color:rgba(255,255,255,0.4); background:rgba(255,255,255,0.04); }
+  .credit{ margin-top:60px; font-family:var(--mono); font-size:10px; letter-spacing:.12em; color:var(--fg-faint); text-transform:uppercase; }
+
+  /* ---------- Preloader ---------- */
+  #preloader{ position:fixed; inset:0; z-index:100; background:var(--void); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; transition:opacity .8s ease, visibility .8s ease; }
+  #preloader .pl-mark{ font-family:var(--mono); font-size:11px; letter-spacing:.28em; color:var(--fg-dim); text-transform:uppercase; }
+  #preloader .pl-bar{ width:160px; height:1px; background:rgba(255,255,255,0.12); overflow:hidden; }
+  #preloader .pl-fill{ height:100%; width:0%; background:#ff6b35; }
+  #preloader.hidden{ opacity:0; visibility:hidden; pointer-events:none; }
+</style>
+</head>
+<body>
+
+  <div id="preloader">
+    <div class="pl-mark">FROM GARAGE TO GLOBAL</div>
+    <div class="pl-bar"><div class="pl-fill" id="pl-fill"></div></div>
+  </div>
+
+  <canvas id="bg-canvas"></canvas>
+  <div class="vignette"></div>
+  <div class="grain"></div>
+
+  <div id="progress-rail"><div id="progress-fill"></div></div>
+
+  <nav id="chapter-rail" aria-label="Chapter navigation">
+    <button class="c-item" data-target="ch-idea" data-color="#ff6b35"><span class="c-label">Idea</span><span class="c-dot"></span></button>
+    <button class="c-item" data-target="ch-prototype" data-color="#22d3ee"><span class="c-label">Prototype</span><span class="c-dot"></span></button>
+    <button class="c-item" data-target="ch-customer" data-color="#fb7185"><span class="c-label">1st Customer</span><span class="c-dot"></span></button>
+    <button class="c-item" data-target="ch-team" data-color="#a78bfa"><span class="c-label">Team</span><span class="c-dot"></span></button>
+    <button class="c-item" data-target="ch-investment" data-color="#3b82f6"><span class="c-label">Investment</span><span class="c-dot"></span></button>
+    <button class="c-item" data-target="ch-global" data-color="#34d399"><span class="c-label">Global</span><span class="c-dot"></span></button>
+    <button class="c-item" data-target="ch-legacy" data-color="#f1f5f9"><span class="c-label">Legacy</span><span class="c-dot"></span></button>
+  </nav>
+
+  <main>
+
+    <!-- HERO -->
+    <section class="hero" id="hero" data-shape-index="0">
+      <div class="hero-eyebrow">An Interactive Documentary</div>
+      <h1 id="hero-title">FROM GARAGE TO GLOBAL</h1>
+      <p>Every billion-dollar company starts as a story nobody else believes yet. This is the shape that story usually takes.</p>
+      <div class="scroll-cue"><span>Scroll to begin</span><span class="line"></span></div>
+    </section>
+
+    <!-- 01 IDEA -->
+    <section class="chapter" id="ch-idea" data-shape-index="1" style="--accent:#ff6b35;">
+      <div class="chapter-inner">
+        <div class="panel">
+          <div class="slate"><span class="chnum">CH. 01</span><span class="chlabel">The Spark</span></div>
+          <h2 class="title">It Started With a Problem Worth Solving</h2>
+          <p class="body-copy">No funding. No office. Just a garage, a whiteboard, and a problem nobody else was solving the right way. Every great company starts the same way — as a hunch one person refuses to let go of.</p>
+          <div class="viz">
+            <div class="viz-label">Day 1</div>
+            <div class="big-counter">Team of 1</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 02 PROTOTYPE -->
+    <section class="chapter" id="ch-prototype" data-shape-index="2" style="--accent:#22d3ee;">
+      <div class="chapter-inner">
+        <div class="panel">
+          <div class="slate"><span class="chnum">CH. 02</span><span class="chlabel">The Prototype</span></div>
+          <h2 class="title">Building the Thing That Shouldn't Work Yet</h2>
+          <p class="body-copy">The first version was held together with duct tape and good intentions. It crashed constantly. It was ugly. And it proved, just barely, that the idea was real.</p>
+          <div class="viz">
+            <div class="viz-label">Build Progress · V0.1 → V1.0</div>
+            <div class="build-track"><div class="build-fill" id="build-fill"></div></div>
+            <div class="build-row"><span class="build-pct" id="build-pct">0%</span><span class="build-pct" style="color:var(--fg-faint);font-size:11px;">good enough to ship</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 03 FIRST CUSTOMER -->
+    <section class="chapter" id="ch-customer" data-shape-index="3" style="--accent:#fb7185;">
+      <div class="chapter-inner">
+        <div class="panel">
+          <div class="slate"><span class="chnum">CH. 03</span><span class="chlabel">The First Yes</span></div>
+          <h2 class="title">Someone Finally Said Yes</h2>
+          <p class="body-copy">One customer, willing to pay actual money for something that barely worked, is worth more than a hundred people saying it's a good idea. That first invoice changed everything.</p>
+          <div class="viz">
+            <div class="big-counter" id="customer-counter">$0</div>
+            <div class="big-counter-sub">First invoice paid · Day 47</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 04 TEAM GROWTH -->
+    <section class="chapter" id="ch-team" data-shape-index="4" style="--accent:#a78bfa;">
+      <div class="chapter-inner">
+        <div class="panel">
+          <div class="slate"><span class="chnum">CH. 04</span><span class="chlabel">Building the Team</span></div>
+          <h2 class="title">One Founder Becomes Many Hands</h2>
+          <p class="body-copy">Hiring the first ten people is harder than raising the first round. Culture isn't written on a wall — it's set by who gets hired when no one's watching.</p>
+          <div class="viz">
+            <div class="viz-label">Headcount by Year</div>
+            <svg class="chart" id="team-chart" viewBox="0 0 320 140" aria-label="Headcount growth from 3 to 210 people over four years"></svg>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 05 INVESTMENT -->
+    <section class="chapter" id="ch-investment" data-shape-index="5" style="--accent:#3b82f6;">
+      <div class="chapter-inner">
+        <div class="panel">
+          <div class="slate"><span class="chnum">CH. 05</span><span class="chlabel">Fuel for the Fire</span></div>
+          <h2 class="title">Betting Big on an Unproven Future</h2>
+          <p class="body-copy">Investment isn't free money — it's a bet that the team can turn capital into something the market hasn't seen yet. Every round raises the stakes, and the expectations.</p>
+          <div class="viz">
+            <div class="viz-label">Valuation by Round</div>
+            <svg class="chart" id="invest-chart" viewBox="0 0 320 140" aria-label="Valuation growth from 3 million to 1.1 billion dollars across four funding rounds"></svg>
+            <p class="caption">Illustrative figures — a composite of common startup growth trajectories.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 06 GLOBAL EXPANSION -->
+    <section class="chapter" id="ch-global" data-shape-index="6" style="--accent:#34d399;">
+      <div class="chapter-inner">
+        <div class="panel">
+          <div class="slate"><span class="chnum">CH. 06</span><span class="chlabel">Beyond Borders</span></div>
+          <h2 class="title">The Same Idea, In Every Time Zone</h2>
+          <p class="body-copy">What works in one city has to be rebuilt for fifty more. Different languages, different regulations — the same core promise, delivered everywhere at once.</p>
+          <div class="viz stat-row">
+            <div class="stat"><div class="stat-num" id="stat-countries">0</div><div class="stat-label">Countries</div></div>
+            <div class="stat"><div class="stat-num" id="stat-languages">0</div><div class="stat-label">Languages</div></div>
+            <div class="stat"><div class="stat-num" id="stat-customers">0</div><div class="stat-label">Customers</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 07 LEGACY -->
+    <section class="chapter" id="ch-legacy" data-shape-index="7" style="--accent:#f1f5f9;">
+      <div class="chapter-inner">
+        <div class="panel">
+          <div class="slate"><span class="chnum">CH. 07</span><span class="chlabel">What Remains</span></div>
+          <h2 class="title">A Garage Idea, A Global Standard</h2>
+          <p class="body-copy">The product changes. The team turns over. What remains is the standard it set — and the next founder, somewhere, starting the exact same way this one did.</p>
+          <div class="viz">
+            <div class="viz-label">The Full Trajectory</div>
+            <svg class="chart" id="legacy-chart" viewBox="0 0 360 150" aria-label="Full valuation arc from zero to over 1.2 billion dollars across all seven chapters"></svg>
+            <p class="caption">Illustrative figures — a composite of common startup growth trajectories.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- OUTRO -->
+    <section class="outro" id="outro">
+      <p class="hero-eyebrow">End of Story</p>
+      <h2>YOUR CHAPTER IS NEXT</h2>
+      <p>Every billion-dollar company was once an idea nobody else believed in yet. What's yours?</p>
+      <button class="restart" id="restart-btn">Watch It Again</button>
+      <div class="credit">An Interactive Documentary · Three.js · GSAP ScrollTrigger</div>
+    </section>
+
+  </main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.13.0/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.13.0/ScrollTrigger.min.js"></script>
+
+<script>
+/* ===========================================================
+   FROM GARAGE TO GLOBAL — scroll-driven growth documentary
+   =========================================================== */
+(function(){
+  "use strict";
+
+  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---------------------------------------------------------
+     0. Character-split helper
+  --------------------------------------------------------- */
+  function splitChars(el){
+    var text = el.textContent;
+    el.textContent = '';
+    var frag = document.createDocumentFragment();
+    text.split('').forEach(function(ch){
+      var span = document.createElement('span');
+      span.className = 'ch';
+      span.textContent = (ch === ' ') ? '\u00A0' : ch;
+      frag.appendChild(span);
+    });
+    el.appendChild(frag);
+    return el.querySelectorAll('.ch');
+  }
+  document.querySelectorAll('.title, .hero h1').forEach(splitChars);
+
+  /* ---------------------------------------------------------
+     1. Preloader
+  --------------------------------------------------------- */
+  var preloader = document.getElementById('preloader');
+  var plFill = document.getElementById('pl-fill');
+  var plProgress = 0;
+  var plInterval = setInterval(function(){
+    plProgress += Math.random() * 18;
+    if (plProgress > 96) plProgress = 96;
+    plFill.style.width = plProgress + '%';
+  }, 140);
+  function finishLoad(){
+    clearInterval(plInterval);
+    plFill.style.width = '100%';
+    setTimeout(function(){ preloader.classList.add('hidden'); }, 320);
+  }
+  window.addEventListener('load', function(){ setTimeout(finishLoad, 350); });
+  setTimeout(finishLoad, 2400);
+
+  /* ---------------------------------------------------------
+     2. GSAP / ScrollTrigger setup
+  --------------------------------------------------------- */
+  gsap.registerPlugin(ScrollTrigger);
+  // Genuine Lenis can't load from this sandbox's CDN allowlist, so we use
+  // ScrollTrigger's own first-party inertia normalizer for the smooth-scroll feel.
+  if (!reduceMotion && ScrollTrigger.normalizeScroll) {
+    ScrollTrigger.normalizeScroll(true);
+  }
+
+  /* ---------------------------------------------------------
+     3. Three.js scene — the Growth Network
+  --------------------------------------------------------- */
+  var canvas = document.getElementById('bg-canvas');
+  var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: false });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setClearColor(0x07080a, 1);
+
+  var scene = new THREE.Scene();
+  var camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 100);
+  camera.position.set(0, 0, 3.4);
+
+  var group = new THREE.Group();
+  scene.add(group);
+
+  var isMobile = window.innerWidth < 760;
+  var N = isMobile ? 900 : 1800;
+  var FINAL_R = 3.1;
+  var GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+
+  var px = new Float32Array(N), py = new Float32Array(N), pz = new Float32Array(N);
+  for (var i = 0; i < N; i++) {
+    var yFrac = N > 1 ? 1 - (i / (N - 1)) * 2 : 0;
+    var radAtY = Math.sqrt(Math.max(0, 1 - yFrac * yFrac));
+    var theta = GOLDEN_ANGLE * i;
+    var dirX = Math.cos(theta) * radAtY;
+    var dirY = yFrac;
+    var dirZ = Math.sin(theta) * radAtY;
+    var growR = FINAL_R * Math.cbrt((i + 1) / N);
+    px[i] = dirX * growR; py[i] = dirY * growR; pz[i] = dirZ * growR;
+  }
+
+  var pointsPos = new Float32Array(N * 3);
+  for (i = 0; i < N; i++) { pointsPos[i*3]=px[i]; pointsPos[i*3+1]=py[i]; pointsPos[i*3+2]=pz[i]; }
+  var pointsGeo = new THREE.BufferGeometry();
+  pointsGeo.setAttribute('position', new THREE.BufferAttribute(pointsPos, 3));
+  pointsGeo.setDrawRange(0, 0);
+  var pointsMat = new THREE.PointsMaterial({ color: 0xff6b35, size: isMobile ? 0.05 : 0.045, transparent: true, opacity: 0.95, sizeAttenuation: true });
+  var pointsMesh = new THREE.Points(pointsGeo, pointsMat);
+  group.add(pointsMesh);
+
+  var lineArr = [];
+  var cumulativeEdgeVerts = new Array(N).fill(0);
+  var running = 0;
+  function pushEdge(a, b){
+    lineArr.push(px[a], py[a], pz[a], px[b], py[b], pz[b]);
+    running += 2;
+  }
+  for (i = 0; i < N; i++) {
+    if (i >= 1) pushEdge(i, i - 1);
+    if (i >= 7) pushEdge(i, i - 7);
+    cumulativeEdgeVerts[i] = running;
+  }
+  var linePos = new Float32Array(lineArr);
+  var linesGeo = new THREE.BufferGeometry();
+  linesGeo.setAttribute('position', new THREE.BufferAttribute(linePos, 3));
+  linesGeo.setDrawRange(0, 0);
+  var linesMat = new THREE.LineBasicMaterial({ color: 0xff6b35, transparent: true, opacity: 0.32 });
+  var linesMesh = new THREE.LineSegments(linesGeo, linesMat);
+  group.add(linesMesh);
+
+  // garage motif — fades out early as the network takes over
+  var garageGeo = new THREE.BoxGeometry(2.1, 1.5, 2.1);
+  var garageMat = new THREE.MeshBasicMaterial({ color: 0x6b7280, wireframe: true, transparent: true, opacity: 0.45 });
+  var garageMesh = new THREE.Mesh(garageGeo, garageMat);
+  group.add(garageMesh);
+
+  // global halo — appears for Global Expansion / Legacy
+  var globeGeo = new THREE.SphereGeometry(FINAL_R * 1.08, 28, 18);
+  var globeMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9, wireframe: true, transparent: true, opacity: 0 });
+  var globeMesh = new THREE.Mesh(globeGeo, globeMat);
+  group.add(globeMesh);
+
+  // ambient backdrop particles
+  var particleCount = isMobile ? 700 : 1800;
+  var particleGeo = new THREE.BufferGeometry();
+  var particlePos = new Float32Array(particleCount * 3);
+  for (var p = 0; p < particleCount; p++) {
+    var r = 5 + Math.random() * 10;
+    var th = Math.random() * Math.PI * 2;
+    var ph = Math.acos((Math.random() * 2) - 1);
+    particlePos[p*3]   = r * Math.sin(ph) * Math.cos(th);
+    particlePos[p*3+1] = r * Math.sin(ph) * Math.sin(th);
+    particlePos[p*3+2] = r * Math.cos(ph);
+  }
+  particleGeo.setAttribute('position', new THREE.BufferAttribute(particlePos, 3));
+  var particleMat = new THREE.PointsMaterial({ color: 0xff6b35, size: 0.013, transparent: true, opacity: 0.4, sizeAttenuation: true });
+  var particles = new THREE.Points(particleGeo, particleMat);
+  scene.add(particles);
+
+  var stageColors = [0x94a3b8, 0xff6b35, 0x22d3ee, 0xfb7185, 0xa78bfa, 0x3b82f6, 0x34d399, 0xf1f5f9];
+  var colorObjs = stageColors.map(function(hex){ return new THREE.Color(hex); });
+  var currentColor = new THREE.Color(stageColors[0]);
+
+  function smoothstep(t){ return t*t*(3 - 2*t); }
+  function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+
+  /* ---------------------------------------------------------
+     4. Scroll progress → continuous chapter position
+  --------------------------------------------------------- */
+  var storySections = Array.prototype.slice.call(document.querySelectorAll('[data-shape-index]'));
+  var boundaries = [];
+  function measureBoundaries(){
+    var total = document.documentElement.scrollHeight - window.innerHeight;
+    if (total <= 0) total = 1;
+    boundaries = storySections.map(function(sec){
+      return {
+        idx: parseInt(sec.getAttribute('data-shape-index'), 10),
+        start: sec.offsetTop / total,
+        end: (sec.offsetTop + sec.offsetHeight) / total
+      };
+    });
+  }
+  measureBoundaries();
+
+  var globalProgress = 0;
+  var stageFloat = 0;
+
+  function progressToStageFloat(p){
+    if (!boundaries.length) return 0;
+    if (p <= boundaries[0].start) return boundaries[0].idx;
+    var last = boundaries[boundaries.length - 1];
+    if (p >= last.end) return last.idx;
+    for (var k = 0; k < boundaries.length; k++) {
+      var b = boundaries[k];
+      if (p >= b.start && p <= b.end) {
+        var span = (b.end - b.start) || 0.0001;
+        var t = (p - b.start) / span;
+        return b.idx + smoothstep(clamp(t,0,1));
+      }
+    }
+    return last.idx;
+  }
+
+  ScrollTrigger.create({
+    trigger: 'main',
+    start: 'top top',
+    end: 'bottom bottom',
+    scrub: true,
+    onUpdate: function(self){
+      globalProgress = self.progress;
+      stageFloat = progressToStageFloat(globalProgress);
+    }
+  });
+
+  /* ---------------------------------------------------------
+     5. Chapter rail + progress bar wiring
+  --------------------------------------------------------- */
+  var progressFill = document.getElementById('progress-fill');
+  var progressRail = document.getElementById('progress-rail');
+  var railItems = Array.prototype.slice.call(document.querySelectorAll('.c-item'));
+  railItems.forEach(function(btn){
+    btn.style.setProperty('--dot-color', btn.getAttribute('data-color'));
+    btn.addEventListener('click', function(){
+      var target = document.getElementById(btn.getAttribute('data-target'));
+      if (target) target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+    });
+  });
+  var restartBtn = document.getElementById('restart-btn');
+  if (restartBtn) restartBtn.addEventListener('click', function(){
+    window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
+  });
+
+  function updateChrome(){
+    var pct = clamp(globalProgress, 0, 1) * 100;
+    progressFill.style.width = pct + '%';
+    var floorIdx = clamp(Math.floor(stageFloat), 0, 7);
+    var ceilIdx = clamp(floorIdx + 1, 0, 7);
+    progressRail.style.setProperty('--rail-a', '#' + colorObjs[floorIdx].getHexString());
+    progressRail.style.setProperty('--rail-b', '#' + colorObjs[ceilIdx].getHexString());
+    var activeRound = Math.round(clamp(stageFloat, 0, 7));
+    railItems.forEach(function(btn, idx){
+      var stage = idx + 1;
+      btn.classList.toggle('active', stage === activeRound && globalProgress > 0.02);
+    });
+  }
+
+  /* ---------------------------------------------------------
+     6. Per-chapter text reveals
+  --------------------------------------------------------- */
+  document.querySelectorAll('.hero h1').forEach(function(h1){
+    gsap.fromTo(h1.querySelectorAll('.ch'),
+      { yPercent: 120, opacity: 0 },
+      { yPercent: 0, opacity: 1, duration: 1, ease: 'power4.out', stagger: reduceMotion ? 0 : 0.022, delay: 0.3 }
+    );
+  });
+  gsap.fromTo('.hero-eyebrow', { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.8, delay: 0.1 });
+  gsap.fromTo('.hero p', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.9, delay: 0.7 });
+  gsap.fromTo('.scroll-cue', { opacity: 0 }, { opacity: 1, duration: 1, delay: 1.2 });
+
+  document.querySelectorAll('.chapter').forEach(function(section){
+    var chars = section.querySelectorAll('.title .ch');
+    var slate = section.querySelector('.slate');
+    var body = section.querySelector('.body-copy');
+    var viz = section.querySelector('.viz');
+    var tl = gsap.timeline({
+      scrollTrigger: { trigger: section, start: 'top 70%', end: 'top 20%', toggleActions: 'play none none reverse' }
+    });
+    tl.fromTo(slate, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.5 }, 0)
+      .fromTo(chars, { yPercent: 110, opacity: 0 }, { yPercent: 0, opacity: 1, duration: 0.8, ease: 'power4.out', stagger: reduceMotion ? 0 : 0.016 }, 0.08)
+      .fromTo(body, { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.7 }, 0.3)
+      .fromTo(viz, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.6 }, 0.42);
+  });
+
+  gsap.fromTo('.outro h2', { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 1,
+    scrollTrigger: { trigger: '.outro', start: 'top 75%', toggleActions: 'play none none reverse' } });
+  gsap.fromTo('.outro p, .restart, .credit', { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.9, stagger: 0.1,
+    scrollTrigger: { trigger: '.outro', start: 'top 65%', toggleActions: 'play none none reverse' } });
+
+  /* ---------------------------------------------------------
+     7. Animated data visuals
+  --------------------------------------------------------- */
+  function countUp(el, target, opts){
+    opts = opts || {};
+    var obj = { val: opts.start || 0 };
+    gsap.to(obj, {
+      val: target, duration: opts.duration || 1.6, ease: 'power2.out',
+      scrollTrigger: { trigger: opts.trigger || el, start: opts.triggerStart || 'top 75%', toggleActions: 'play none none reverse' },
+      onUpdate: function(){
+        var v = Math.round(obj.val);
+        el.textContent = (opts.prefix || '') + v.toLocaleString() + (opts.suffix || '');
+      }
+    });
+  }
+
+  // Prototype build bar
+  var buildFill = document.getElementById('build-fill');
+  var buildPct = document.getElementById('build-pct');
+  ScrollTrigger.create({
+    trigger: '#ch-prototype', start: 'top 70%', once: true,
+    onEnter: function(){
+      var obj = { v: 0 };
+      gsap.to(obj, { v: 86, duration: 1.4, ease: 'power2.out', onUpdate: function(){
+        var val = Math.round(obj.v);
+        buildFill.style.width = val + '%';
+        buildPct.textContent = val + '%';
+      }});
+    }
+  });
+
+  // First customer counter
+  countUp(document.getElementById('customer-counter'), 1200, { trigger: '#ch-customer', prefix: '$', duration: 1.4 });
+
+  // Global expansion stats
+  countUp(document.getElementById('stat-countries'), 54, { trigger: '#ch-global' });
+  countUp(document.getElementById('stat-languages'), 38, { trigger: '#ch-global' });
+  countUp(document.getElementById('stat-customers'), 120, { trigger: '#ch-global', suffix: 'M+' });
+
+  // Chart builder
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  function el(tag, attrs){
+    var e = document.createElementNS(SVGNS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    return e;
+  }
+
+  function renderLineChart(svg, data, opts){
+    opts = opts || {};
+    var vb = svg.viewBox.baseVal;
+    var w = vb.width, h = vb.height;
+    var padTop = 14, padBottom = 26, padX = 8;
+    var n = data.length;
+    var maxV = Math.max.apply(null, data.map(function(d){ return d.value; }));
+    var pts = data.map(function(d, idx){
+      var x = padX + (idx / (n - 1)) * (w - padX * 2);
+      var t = Math.log10(d.value + 1) / Math.log10(maxV + 1);
+      var y = padTop + (1 - t) * (h - padTop - padBottom);
+      return { x: x, y: y, d: d };
+    });
+    var dStr = 'M' + pts[0].x.toFixed(1) + ',' + pts[0].y.toFixed(1);
+    for (var i2 = 1; i2 < pts.length; i2++) {
+      var p0 = pts[i2-1], p1 = pts[i2];
+      var mx = (p0.x + p1.x) / 2;
+      dStr += ' C ' + mx.toFixed(1) + ',' + p0.y.toFixed(1) + ' ' + mx.toFixed(1) + ',' + p1.y.toFixed(1) + ' ' + p1.x.toFixed(1) + ',' + p1.y.toFixed(1);
+    }
+    var path = el('path', { d: dStr, class: 'chart-line' });
+    svg.appendChild(path);
+
+    var dots = [];
+    pts.forEach(function(pt, idx){
+      var isLast = idx === pts.length - 1;
+      var c = el('circle', { cx: pt.x, cy: pt.y, r: isLast ? 5 : 3.4, class: 'chart-line ' + (isLast ? 'chart-dot glow-end' : 'chart-dot') });
+      c.style.fill = 'var(--accent)';
+      c.style.stroke = 'none';
+      svg.appendChild(c);
+      dots.push(c);
+
+      if (pt.d.label) {
+        var label = el('text', { x: pt.x, y: h - 6, 'text-anchor': idx === 0 ? 'start' : (idx === pts.length-1 ? 'end' : 'middle'), class: 'chart-axis-text' });
+        label.textContent = pt.d.label;
+        svg.appendChild(label);
+      }
+      if (pt.d.display) {
+        var val = el('text', { x: pt.x, y: pt.y - (isLast ? 14 : 10), 'text-anchor': idx === 0 ? 'start' : (idx === pts.length-1 ? 'end' : 'middle'), class: 'chart-val-text' });
+        val.textContent = pt.d.display;
+        svg.appendChild(val);
+      }
+    });
+
+    var len = path.getTotalLength();
+    path.style.strokeDasharray = len;
+    path.style.strokeDashoffset = len;
+    gsap.fromTo(dots, { opacity: 0, scale: 0 }, {
+      opacity: 1, scale: 1, duration: 0.5, stagger: 0.12, ease: 'back.out(2)',
+      scrollTrigger: { trigger: opts.trigger || svg, start: 'top 65%', toggleActions: 'play none none reverse' }
+    });
+    gsap.to(path, {
+      strokeDashoffset: 0, ease: 'none',
+      scrollTrigger: { trigger: opts.trigger || svg, start: 'top 80%', end: 'top 20%', scrub: true }
+    });
+  }
+
+  function renderBarChart(svg, data){
+    var vb = svg.viewBox.baseVal;
+    var w = vb.width, h = vb.height;
+    var padBottom = 26, padTop = 22, gap = 18;
+    var n = data.length;
+    var barW = (w - gap * (n + 1)) / n;
+    var maxV = Math.max.apply(null, data.map(function(d){ return d.value; }));
+    var bars = [];
+    data.forEach(function(d, idx){
+      var bh = (d.value / maxV) * (h - padTop - padBottom);
+      var x = gap + idx * (barW + gap);
+      var y = h - padBottom - bh;
+      var rect = el('rect', { x: x, y: y, width: barW, height: bh, rx: 2, class: 'bar' });
+      rect.style.fill = 'var(--accent)';
+      rect.style.opacity = '0.85';
+      svg.appendChild(rect);
+      bars.push(rect);
+
+      var val = el('text', { x: x + barW/2, y: y - 8, 'text-anchor': 'middle', class: 'chart-val-text' });
+      val.textContent = d.value;
+      svg.appendChild(val);
+
+      var label = el('text', { x: x + barW/2, y: h - 8, 'text-anchor': 'middle', class: 'chart-axis-text' });
+      label.textContent = d.label;
+      svg.appendChild(label);
+    });
+    gsap.fromTo(bars, { scaleY: 0 }, {
+      scaleY: 1, duration: 0.9, ease: 'power3.out', stagger: 0.12,
+      scrollTrigger: { trigger: svg, start: 'top 70%', toggleActions: 'play none none reverse' }
+    });
+  }
+
+  renderBarChart(document.getElementById('team-chart'), [
+    { label: 'Year 1', value: 3 },
+    { label: 'Year 2', value: 18 },
+    { label: 'Year 3', value: 64 },
+    { label: 'Year 4', value: 210 }
+  ]);
+
+  renderLineChart(document.getElementById('invest-chart'), [
+    { label: 'Seed', value: 3, display: '$3M' },
+    { label: 'Series A', value: 40, display: '$40M' },
+    { label: 'Series B', value: 260, display: '$260M' },
+    { label: 'Series C', value: 1100, display: '$1.1B' }
+  ], { trigger: '#ch-investment' });
+
+  renderLineChart(document.getElementById('legacy-chart'), [
+    { label: 'Garage', value: 0.05, display: '' },
+    { label: '', value: 0.4, display: '' },
+    { label: '', value: 1.2, display: '' },
+    { label: '', value: 25, display: '' },
+    { label: '', value: 260, display: '' },
+    { label: '', value: 640, display: '' },
+    { label: '$1.2B+', value: 1200, display: '$1.2B+' }
+  ], { trigger: '#ch-legacy' });
+
+  /* ---------------------------------------------------------
+     8. Pointer parallax
+  --------------------------------------------------------- */
+  var pointer = { x: 0, y: 0 };
+  var pointerTarget = { x: 0, y: 0 };
+  window.addEventListener('pointermove', function(e){
+    pointerTarget.x = (e.clientX / window.innerWidth - 0.5) * 2;
+    pointerTarget.y = (e.clientY / window.innerHeight - 0.5) * 2;
+  });
+
+  /* ---------------------------------------------------------
+     9. Render loop
+  --------------------------------------------------------- */
+  var clock = new THREE.Clock();
+
+  function animate(){
+    requestAnimationFrame(animate);
+    var t = clock.getElapsedTime();
+
+    pointer.x += (pointerTarget.x - pointer.x) * 0.04;
+    pointer.y += (pointerTarget.y - pointer.y) * 0.04;
+
+    var growthP = clamp(globalProgress * 1.04, 0, 1);
+    var revealCount = Math.floor(growthP * N);
+    pointsGeo.setDrawRange(0, revealCount);
+    var edgeVerts = revealCount > 0 ? cumulativeEdgeVerts[Math.min(revealCount - 1, N - 1)] : 0;
+    linesGeo.setDrawRange(0, edgeVerts);
+
+    var floorIdx = clamp(Math.floor(stageFloat), 0, 7);
+    var ceilIdx = clamp(floorIdx + 1, 0, 7);
+    var frac = smoothstep(clamp(stageFloat - floorIdx, 0, 1));
+    currentColor.copy(colorObjs[floorIdx]).lerp(colorObjs[ceilIdx], frac);
+    pointsMat.color.copy(currentColor);
+    linesMat.color.copy(currentColor);
+    particleMat.color.copy(currentColor);
+
+    garageMat.opacity = 0.45 * (1 - smoothstep(clamp(globalProgress / 0.16, 0, 1)));
+    var globalCloseness = smoothstep(clamp((globalProgress - 0.74) / 0.22, 0, 1));
+    globeMat.opacity = globalCloseness * 0.18;
+
+    var rotSpeed = reduceMotion ? 0.015 : 0.07;
+    group.rotation.y += rotSpeed * 0.016;
+    group.rotation.x = Math.sin(t * 0.12) * 0.06 + pointer.y * 0.1;
+    group.rotation.y += pointer.x * 0.0012;
+
+    particles.rotation.y += 0.0007;
+    particles.rotation.x += 0.0002;
+
+    camera.position.z = 3.4 + globalProgress * 6.2;
+    camera.position.y = globalProgress * 0.5;
+    camera.position.x = pointer.x * 0.1;
+    camera.lookAt(0, 0, 0);
+
+    updateChrome();
+    renderer.render(scene, camera);
+  }
+  animate();
+
+  /* ---------------------------------------------------------
+     10. Resize handling
+  --------------------------------------------------------- */
+  var resizeTimer;
+  window.addEventListener('resize', function(){
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function(){
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      measureBoundaries();
+      ScrollTrigger.refresh();
+    }, 200);
+  });
+  window.addEventListener('load', function(){
+    measureBoundaries();
+    ScrollTrigger.refresh();
+  });
+
+})();
+</script>
+</body>
+</html>
